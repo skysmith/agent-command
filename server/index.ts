@@ -73,6 +73,26 @@ const server = http.createServer(async (request, response) => {
       return;
     }
 
+    if (request.method === "POST" && url.pathname === "/api/workspaces/import") {
+      const body = await readJson(request);
+      const result = await service.importWorkspaceFolder(String(body.rootPath ?? ""));
+      sendJson(response, 200, { result, projects: service.getProjects(), snapshot: service.getSnapshot() });
+      return;
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/workspaces/preview") {
+      const body = await readJson(request);
+      const preview = await service.previewWorkspaceFolder(String(body.rootPath ?? ""));
+      sendJson(response, 200, { preview });
+      return;
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/demo/workspace") {
+      const result = await service.loadDemoWorkspace();
+      sendJson(response, 200, { result, projects: service.getProjects(), snapshot: service.getSnapshot() });
+      return;
+    }
+
     if (request.method === "GET" && parts[0] === "api" && parts[1] === "projects" && parts[3] === "map") {
       const map = await service.getProjectMap(decodeURIComponent(parts[2]));
       sendJson(response, 200, { map });

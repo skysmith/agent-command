@@ -191,6 +191,7 @@ export class ProjectMapScene extends Phaser.Scene {
   private lastAnimatedRedraw = 0;
   private agentViewMotion = new Map<string, AgentViewMotion>();
   private lastManualMoveAt = 0;
+  private focusBeacon: { agentId: string; until: number } | null = null;
   private draggingAgentId: string | null = null;
   private dragStart: Point | null = null;
   private dragMoved = false;
@@ -241,6 +242,7 @@ export class ProjectMapScene extends Phaser.Scene {
     this.scale.on("resize", this.handleViewportChanged);
     window.addEventListener("agent-command:layout-changed", this.handleViewportChanged);
     window.addEventListener("agent-command:open-starmap", this.openStarmap);
+    window.addEventListener("agent-command:focus-agent", this.handleFocusAgent as EventListener);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.shutdown, this);
     this.redraw();
   }
@@ -268,6 +270,7 @@ export class ProjectMapScene extends Phaser.Scene {
     this.scale.off("resize", this.handleViewportChanged);
     window.removeEventListener("agent-command:layout-changed", this.handleViewportChanged);
     window.removeEventListener("agent-command:open-starmap", this.openStarmap);
+    window.removeEventListener("agent-command:focus-agent", this.handleFocusAgent as EventListener);
     this.labels.forEach((label) => label.destroy());
     this.sprites.forEach((sprite) => sprite.destroy());
     this.labels = [];
@@ -276,6 +279,20 @@ export class ProjectMapScene extends Phaser.Scene {
 
   private openStarmap = (): void => {
     this.scene.start("StarMapScene");
+  };
+
+  private handleFocusAgent = (event: CustomEvent<{ agentId?: string }>): void => {
+    const agentId = event.detail?.agentId;
+    if (!agentId) {
+      return;
+    }
+    const agent = commandStore.state.snapshot?.agents.find((candidate) => candidate.id === agentId);
+    if (agent) {
+      const motion = this.motionForAgent(agent, performance.now());
+      motion.markerUntil = performance.now() + 1800;
+      this.focusBeacon = { agentId, until: performance.now() + 1800 };
+    }
+    this.redraw();
   };
 
   private handleViewportChanged = (): void => {
@@ -1098,6 +1115,17 @@ export class ProjectMapScene extends Phaser.Scene {
     this.graphics.lineStyle(1, statusGlow, 0.22);
     this.graphics.strokeCircle(x, y, selected ? 29 : 23);
 
+    if (selected && this.focusBeacon?.agentId === agent.id) {
+      const alpha = Math.max(0, (this.focusBeacon.until - performance.now()) / 1800);
+      if (alpha > 0) {
+        const pulse = 42 + Math.sin(performance.now() / 95) * 4;
+        this.graphics.lineStyle(2, 0xffffff, alpha * 0.72);
+        this.graphics.strokeCircle(x, y, pulse);
+        this.graphics.lineStyle(3, statusGlow, alpha * 0.78);
+        this.drawCornerBrackets(x, y, 58, 42);
+      }
+    }
+
     const hasGeneratedAsset = this.drawGeneratedImage(
       generatedAgentAssets[agent.role],
       x,
@@ -1134,6 +1162,28 @@ export class ProjectMapScene extends Phaser.Scene {
       return;
     }
     this.addWorldLabel(x, y - 37, agent.name, "#eef7ef", 5, "12px");
+  }
+
+  private drawCornerBrackets(x: number, y: number, width: number, height: number): void {
+    const left = x - width * 0.5;
+    const right = x + width * 0.5;
+    const top = y - height * 0.5;
+    const bottom = y + height * 0.5;
+    const size = 12;
+    this.graphics.beginPath();
+    this.graphics.moveTo(left, top + size);
+    this.graphics.lineTo(left, top);
+    this.graphics.lineTo(left + size, top);
+    this.graphics.moveTo(right - size, top);
+    this.graphics.lineTo(right, top);
+    this.graphics.lineTo(right, top + size);
+    this.graphics.moveTo(right, bottom - size);
+    this.graphics.lineTo(right, bottom);
+    this.graphics.lineTo(right - size, bottom);
+    this.graphics.moveTo(left + size, bottom);
+    this.graphics.lineTo(left, bottom);
+    this.graphics.lineTo(left, bottom - size);
+    this.graphics.strokePath();
   }
 
   private drawMoveOrder(agent: AgentUnit, field: Playfield, color: number): void {

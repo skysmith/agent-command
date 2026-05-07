@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import type {
@@ -20,10 +21,12 @@ import type {
   ReviewBundle,
   Snapshot,
   SpawnAgentRequest,
+  WorkspaceImportPreview,
+  WorkspaceImportResult,
   WorkspaceNode
 } from "../src/shared/types";
 import { buildCodexCommand } from "./codexPolicy";
-import { discoverProjects, findWorkspaceRoot } from "./discovery";
+import { discoverProjects, discoverProjectsFromFolder, findWorkspaceRoot } from "./discovery";
 import { EventStore } from "./eventStore";
 import { chooseTargetNode, createAgentName, createReviewBundle, roleLabel } from "./fakeProvider";
 import { makeId, nowIso } from "./ids";
@@ -38,6 +41,7 @@ type ServiceOptions = {
   fakeDelayMs?: number;
   readOnlyLocked?: boolean;
   onEvent?: (event: CommandEvent) => void;
+  importsPath?: string;
 };
 
 const roleSequence: AgentRole[] = ["scout", "builder", "tester", "reviewer"];
@@ -54,20 +58,24 @@ export class AgentCommandService {
   private projects: ProjectSector[] = [];
   private onEvent: (event: CommandEvent) => void;
   private pendingFakeJobs = new Set<Promise<void>>();
+  private importsPath: string;
+  private importedRoots: string[] = [];
 
   constructor(options: ServiceOptions) {
     this.cwd = options.cwd;
     this.provider = options.provider ?? (process.env.AGENT_COMMAND_PROVIDER === "codex" ? "codex" : "fake");
-    this.fakeDelayMs = options.fakeDelayMs ?? 9000;
+    this.fakeDelayMs = options.fakeDelayMs ?? Number.parseInt(process.env.AGENT_COMMAND_FAKE_DELAY_MS ?? "9000", 10);
     this.readOnlyLocked = options.readOnlyLocked ?? process.env.AGENT_COMMAND_ENABLE_WRITES !== "1";
     this.fullPowerAvailable = !this.readOnlyLocked && process.env.AGENT_COMMAND_ALLOW_FULL_POWER === "1";
     this.eventStore = new EventStore(options.eventPath ?? path.join(this.cwd, ".agent-command", "events.jsonl"));
+    this.importsPath = options.importsPath ?? path.join(path.dirname(this.eventStore.eventPath), "imported-workspaces.json");
     this.onEvent = options.onEvent ?? (() => {});
   }
 
   async init(): Promise<void> {
     this.workspaceRoot = await findWorkspaceRoot(this.cwd);
     this.projects = await discoverProjects(this.workspaceRoot);
+    await this.loadImportedWorkspaces();
     await this.eventStore.load();
   }
 
@@ -89,6 +97,120 @@ export class AgentCommandService {
 
   getProjects(): ProjectSector[] {
     return this.projects;
+  }
+
+  private mergeProjects(projects: ProjectSector[]): ProjectSector[] {
+    const byKey = new Map<string, ProjectSector>();
+    for (const project of this.projects) {
+      byKey.set(this.absoluteProjectPath(project), project);
+    }
+    const added: ProjectSector[] = [];
+    for (const project of projects) {
+      const key = this.absoluteProjectPath(project);
+      if (!byKey.has(key)) {
+        byKey.set(key, project);
+        added.push(project);
+      }
+    }
+    this.projects = Array.from(byKey.values());
+    return added;
+  }
+
+  private absoluteProjectPath(project: ProjectSector): string {
+    return path.isAbsolute(project.path) ? path.resolve(project.path) : path.resolve(this.workspaceRoot, project.path);
+  }
+
+  private async loadImportedWorkspaces(): Promise<void> {
+    try {
+      const raw = await readFile(this.importsPath, "utf8");
+      const parsed = JSON.parse(raw) as { roots?: unknown };
+      const roots = Array.isArray(parsed.roots) ? parsed.roots.filter((root): root is string => typeof root === "string") : [];
+      this.importedRoots = Array.from(new Set(roots.map((root) => path.resolve(root))));
+      for (const root of this.importedRoots) {
+        try {
+          this.mergeProjects(await discoverProjectsFromFolder(root));
+        } catch {
+          // Imported folders are local convenience state. Missing folders should not block boot.
+        }
+      }
+    } catch {
+      this.importedRoots = [];
+    }
+  }
+
+  private async saveImportedWorkspaces(): Promise<void> {
+    await mkdir(path.dirname(this.importsPath), { recursive: true });
+    await writeFile(this.importsPath, `${JSON.stringify({ roots: this.importedRoots }, null, 2)}\n`, "utf8");
+  }
+
+  async importWorkspaceFolder(rootPath: string): Promise<WorkspaceImportResult> {
+    const resolvedRoot = path.resolve(rootPath.trim());
+    const discovered = await discoverProjectsFromFolder(resolvedRoot);
+    const addedProjects = this.mergeProjects(discovered);
+    this.importedRoots = Array.from(new Set([...this.importedRoots, resolvedRoot]));
+    await this.saveImportedWorkspaces();
+    await this.emit("project.updated", {
+      importedRoot: resolvedRoot,
+      addedProjects,
+      totalProjects: this.projects.length,
+      projects: this.projects
+    });
+    await this.addChat({
+      projectId: null,
+      author: "Comms Router",
+      role: "assistant",
+      content: `Imported ${addedProjects.length} new project sectors from ${path.basename(resolvedRoot) || resolvedRoot}. Review the galaxy, then enter a project board.`
+    });
+    return {
+      rootPath: resolvedRoot,
+      addedProjects,
+      availableProjects: discovered,
+      totalProjects: this.projects.length
+    };
+  }
+
+  async previewWorkspaceFolder(rootPath: string): Promise<WorkspaceImportPreview> {
+    const resolvedRoot = path.resolve(rootPath.trim());
+    const discovered = await discoverProjectsFromFolder(resolvedRoot);
+    const existingPaths = new Set(this.projects.map((project) => this.absoluteProjectPath(project)));
+    const newProjectCount = discovered.filter((project) => !existingPaths.has(this.absoluteProjectPath(project))).length;
+    return {
+      rootPath: resolvedRoot,
+      availableProjects: discovered,
+      newProjectCount,
+      alreadyImportedCount: discovered.length - newProjectCount,
+      totalProjectsAfterImport: this.projects.length + newProjectCount
+    };
+  }
+
+  async loadDemoWorkspace(): Promise<WorkspaceImportResult> {
+    const root = path.join(path.dirname(this.eventStore.eventPath), "demo-workspace");
+    await mkdir(path.join(root, "sample-game", "src"), { recursive: true });
+    await mkdir(path.join(root, "review-lab", "docs"), { recursive: true });
+    await mkdir(path.join(root, "ops-console"), { recursive: true });
+    await writeFile(
+      path.join(root, "sample-game", "package.json"),
+      `${JSON.stringify({ scripts: { dev: "vite", test: "vitest run" }, dependencies: { phaser: "^3.90.0" } }, null, 2)}\n`,
+      "utf8"
+    );
+    await writeFile(
+      path.join(root, "sample-game", "README.md"),
+      "# Sample Game\n\nSynthetic browser game project used for Agent Command onboarding and smoke tests.\n",
+      "utf8"
+    );
+    await writeFile(path.join(root, "sample-game", "src", "index.ts"), "export const demo = 'agent-command';\n", "utf8");
+    await writeFile(
+      path.join(root, "review-lab", "README.md"),
+      "# Review Lab\n\nSynthetic review-bundle workspace for trying approval and follow-up flows.\n",
+      "utf8"
+    );
+    await writeFile(path.join(root, "review-lab", "docs", "bundle.md"), "# Demo Bundle\n\nApprove, ask tester, or explain more.\n", "utf8");
+    await writeFile(
+      path.join(root, "ops-console", "README.md"),
+      "# Ops Console\n\nSynthetic command-core project for safe routing, setup, and reset practice.\n",
+      "utf8"
+    );
+    return this.importWorkspaceFolder(root);
   }
 
   async resetSession(): Promise<Snapshot> {

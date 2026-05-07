@@ -9,6 +9,9 @@ import {
   fetchProjectMap,
   fetchProjects,
   fetchSnapshot,
+  importWorkspaceFolder as importWorkspaceFolderApi,
+  loadDemoWorkspace as loadDemoWorkspaceApi,
+  previewWorkspaceFolder as previewWorkspaceFolderApi,
   resetDevState as resetDevStateApi,
   retryMission,
   sendChat,
@@ -27,6 +30,8 @@ import type {
   ProjectSector,
   ReviewBundle,
   Snapshot,
+  WorkspaceImportPreview,
+  WorkspaceImportResult,
   WorkspaceNode
 } from "../shared/types";
 import { attentionStatuses } from "../shared/types";
@@ -43,6 +48,7 @@ export type StoreState = {
   boardReport: BoardReport | null;
   commandLog: string[];
   controlGroups: Record<number, string>;
+  pendingRoute: RouterPlan | null;
 };
 
 type StoreEvent = "change" | "project-map" | "event";
@@ -52,6 +58,20 @@ export type RouterOutcome = {
   role?: AgentRole;
   goal: string;
   confirmation: string;
+};
+
+export type RouterPlan = {
+  kind: "campaign" | "spawn";
+  projectId: string;
+  projectName: string;
+  role: AgentRole;
+  goal: string;
+  targetNodeId?: string;
+  targetLabel: string;
+  permissionMode: PermissionMode;
+  autoVerify: boolean;
+  confirmation: string;
+  expectedEvidence: string[];
 };
 
 function roleName(role: AgentRole): string {
@@ -70,7 +90,8 @@ class ClientStore extends EventTarget {
     projectMap: null,
     boardReport: null,
     commandLog: ["$ agent-command boot", "connecting to local service..."],
-    controlGroups: {}
+    controlGroups: {},
+    pendingRoute: null
   };
 
   private socket: WebSocket | null = null;
@@ -116,7 +137,7 @@ class ClientStore extends EventTarget {
 
   async refreshSnapshot(): Promise<void> {
     const snapshot = await fetchSnapshot();
-    this.setState({ snapshot });
+    this.setState({ snapshot, projects: snapshot.projects });
     if (this.state.selectedProjectId) {
       this.setState({ projectMap: await fetchProjectMap(this.state.selectedProjectId) });
       this.dispatchEvent(new Event("project-map"));
@@ -165,15 +186,17 @@ class ClientStore extends EventTarget {
       projectMap = await fetchProjectMap(agent.projectId);
       this.pushLog(`$ jump ${projectMap.project.name}`);
     }
+    const mission = this.state.snapshot?.missions.find((candidate) => candidate.id === agent.missionId);
     this.setState({
       selectedProjectId: agent.projectId,
       projectMap,
       selectedAgentId: agent.id,
-      selectedNodeId: agent.nodeId
+      selectedNodeId: agent.nodeId ?? mission?.targetNodeId ?? null
     });
     this.pushLog(`$ focus ${agent.name}`);
     this.dispatchEvent(new Event("project-map"));
     window.dispatchEvent(new CustomEvent("agent-command:open-project-map"));
+    window.dispatchEvent(new CustomEvent("agent-command:focus-agent", { detail: { agentId: agent.id } }));
   }
 
   selectNode(nodeId: string | null): void {
@@ -199,9 +222,13 @@ class ClientStore extends EventTarget {
   }
 
   selectedNode(): WorkspaceNode | null {
+    return this.selectedNodeById(this.state.selectedNodeId);
+  }
+
+  selectedNodeById(nodeId: string | null | undefined): WorkspaceNode | null {
     return (
       [...(this.state.projectMap?.buildings ?? []), ...(this.state.projectMap?.nodes ?? [])].find(
-        (node) => node.id === this.state.selectedNodeId
+        (node) => node.id === nodeId
       ) ?? null
     );
   }
@@ -281,6 +308,58 @@ class ClientStore extends EventTarget {
     return agent;
   }
 
+  private async applyWorkspaceImportResult(result: WorkspaceImportResult, projects: ProjectSector[], snapshot: Snapshot): Promise<void> {
+    const importedProjectIds = new Set(result.availableProjects.map((project) => project.id));
+    const selectedProjectId =
+      result.addedProjects[0]?.id ??
+      projects.find((project) => importedProjectIds.has(project.id))?.id ??
+      this.state.selectedProjectId ??
+      projects[0]?.id ??
+      null;
+    this.setState({
+      projects,
+      snapshot,
+      selectedProjectId,
+      selectedAgentId: null,
+      selectedNodeId: null,
+      pendingRoute: null,
+      boardReport: null
+    });
+    if (selectedProjectId) {
+      this.setState({ projectMap: await fetchProjectMap(selectedProjectId) });
+      this.dispatchEvent(new Event("project-map"));
+    }
+    this.pushLog(`$ import-workspace ${result.rootPath}`);
+    window.dispatchEvent(new CustomEvent("agent-command:open-starmap"));
+  }
+
+  async previewWorkspaceFolder(rootPath: string): Promise<WorkspaceImportPreview | null> {
+    const cleanPath = rootPath.trim();
+    if (!cleanPath) {
+      return null;
+    }
+    const { preview } = await previewWorkspaceFolderApi(cleanPath);
+    this.pushLog(`$ preview-workspace ${preview.rootPath}`);
+    return preview;
+  }
+
+  async importWorkspaceFolder(rootPath: string): Promise<WorkspaceImportResult | null> {
+    const cleanPath = rootPath.trim();
+    if (!cleanPath) {
+      return null;
+    }
+    const { result, projects, snapshot } = await importWorkspaceFolderApi(cleanPath);
+    await this.applyWorkspaceImportResult(result, projects, snapshot);
+    return result;
+  }
+
+  async loadDemoWorkspace(): Promise<WorkspaceImportResult> {
+    const { result, projects, snapshot } = await loadDemoWorkspaceApi();
+    await this.applyWorkspaceImportResult(result, projects, snapshot);
+    this.pushLog("$ load-demo-workspace");
+    return result;
+  }
+
   async requestBoardReport(source: "manual" | "start-here" = "manual"): Promise<BoardReport | null> {
     if (!this.state.selectedProjectId) {
       return null;
@@ -355,32 +434,142 @@ class ClientStore extends EventTarget {
     return mission;
   }
 
-  async chat(content: string): Promise<RouterOutcome | null> {
+  proposeRoute(content: string): RouterPlan | null {
     const goal = content.trim();
     if (!goal) {
       return null;
     }
+    const project = this.selectedProject();
+    if (!this.state.selectedProjectId || !project) {
+      return null;
+    }
+    const node = this.selectedNode();
     if (/^\/?campaign\b/i.test(goal)) {
       const campaignGoal = goal.replace(/^\/?campaign\b/i, "").trim() || goal;
-      await this.launchCampaign(campaignGoal);
-      return {
+      const plan: RouterPlan = {
         kind: "campaign",
+        projectId: project.id,
+        projectName: project.name,
+        role: "coordinator",
         goal: campaignGoal,
-        confirmation: "Campaign split into scout, build, test, and review lanes."
+        targetNodeId: node?.id,
+        targetLabel: node?.relativePath || node?.name || "whole project",
+        permissionMode: this.permissionMode(),
+        autoVerify: true,
+        expectedEvidence: [
+          "Scout lane maps the project and risks.",
+          "Builder lane proposes the smallest useful change.",
+          "Tester lane verifies behavior.",
+          "Reviewer lane prepares approval notes."
+        ],
+        confirmation: `Campaign for ${project.name}: split into scout, build, test, and review lanes.`
       };
+      this.setState({ pendingRoute: plan });
+      this.pushLog(`$ plan campaign "${campaignGoal}"`);
+      return plan;
     }
-    await sendChat(this.state.selectedProjectId, goal);
     const role = this.roleForGoal(goal);
     const autoVerify = role !== "tester" && role !== "reviewer";
-    const agent = await this.spawnForPrompt(role, `${goal}. Run in ${this.permissionMode()} mode and prepare a review bundle with evidence.`, undefined, { autoVerify });
-    return {
-      kind: agent ? "spawn" : "queue",
+    const plan: RouterPlan = {
+      kind: "spawn",
+      projectId: project.id,
+      projectName: project.name,
       role,
       goal,
-      confirmation: agent
-        ? `Heard you. Routed to ${roleName(role)} ${agent.name} in ${this.permissionMode()} mode${autoVerify ? " with an automatic Tester follow-up" : ""}; a review bundle will appear when it finishes.`
-        : `Heard you. Routed to a ${roleName(role)} mission in ${this.permissionMode()} mode.`
+      targetNodeId: node?.id,
+      targetLabel: node?.relativePath || node?.name || "whole project",
+      permissionMode: this.permissionMode(),
+      autoVerify,
+      expectedEvidence: [
+        `${roleName(role)} summary of what was learned or changed.`,
+        node ? `Evidence scoped to ${node.kind} ${node.relativePath || node.name}.` : "Evidence scoped to the whole selected project.",
+        "Files, commands, risks, and recommended next action."
+      ],
+      confirmation: `I heard: ${roleName(role)} mission on ${project.name}, target ${node?.relativePath || node?.name || "whole project"}, ${this.permissionMode()} mode${autoVerify ? ", with Tester verification after the unit finishes" : ""}.`
     };
+    this.setState({ pendingRoute: plan });
+    this.pushLog(`$ plan ${role} "${goal}"`);
+    return plan;
+  }
+
+  updatePendingRoute(patch: Partial<Pick<RouterPlan, "role" | "goal" | "targetNodeId" | "targetLabel" | "autoVerify">>): void {
+    const current = this.state.pendingRoute;
+    if (!current) {
+      return;
+    }
+    const hasTargetPatch = Object.prototype.hasOwnProperty.call(patch, "targetNodeId");
+    const targetNodeId = hasTargetPatch ? patch.targetNodeId : current.targetNodeId;
+    const target = targetNodeId ? this.selectedNodeById(targetNodeId) : null;
+    const role = patch.role ?? current.role;
+    const targetLabel = patch.targetLabel ?? (target ? target.relativePath || target.name : "whole project");
+    const autoVerify = patch.autoVerify ?? current.autoVerify;
+    const next: RouterPlan = {
+      ...current,
+      ...patch,
+      role,
+      targetNodeId,
+      targetLabel,
+      autoVerify,
+      expectedEvidence: [
+        `${roleName(role)} summary of what was learned or changed.`,
+        target ? `Evidence scoped to ${target.kind} ${target.relativePath || target.name}.` : "Evidence scoped to the whole selected project.",
+        "Files, commands, risks, and recommended next action."
+      ],
+      confirmation:
+        current.kind === "campaign"
+          ? `Campaign for ${current.projectName}: split into scout, build, test, and review lanes.`
+          : `I heard: ${roleName(role)} mission on ${current.projectName}, target ${targetLabel}, ${current.permissionMode} mode${autoVerify ? ", with Tester verification after the unit finishes" : ""}.`
+    };
+    this.setState({ pendingRoute: next });
+    this.pushLog(`$ route-edit ${role} "${next.goal}"`);
+  }
+
+  discardRoute(): void {
+    this.setState({ pendingRoute: null });
+    this.pushLog("$ route-dismissed");
+  }
+
+  async confirmRoute(): Promise<RouterOutcome | null> {
+    const plan = this.state.pendingRoute;
+    if (!plan) {
+      return null;
+    }
+    if (this.state.selectedProjectId !== plan.projectId) {
+      await this.selectProject(plan.projectId);
+    }
+    this.setState({ pendingRoute: null });
+    if (plan.kind === "campaign") {
+      await this.launchCampaign(plan.goal);
+      return {
+        kind: "campaign",
+        role: plan.role,
+        goal: plan.goal,
+        confirmation: "Campaign queued into scout, build, test, and review lanes."
+      };
+    }
+    await sendChat(plan.projectId, plan.goal);
+    const agent = await this.spawnForPrompt(
+      plan.role,
+      `${plan.goal}. Run in ${plan.permissionMode} mode and prepare a review bundle with evidence.`,
+      plan.targetNodeId,
+      { autoVerify: plan.autoVerify }
+    );
+    return {
+      kind: agent ? "spawn" : "queue",
+      role: plan.role,
+      goal: plan.goal,
+      confirmation: agent
+        ? `Queued ${roleName(plan.role)} ${agent.name} in ${plan.permissionMode} mode${plan.autoVerify ? " with an automatic Tester follow-up" : ""}.`
+        : `Queued a ${roleName(plan.role)} mission in ${plan.permissionMode} mode.`
+    };
+  }
+
+  async chat(content: string): Promise<RouterOutcome | null> {
+    const plan = this.proposeRoute(content);
+    if (!plan) {
+      return null;
+    }
+    return this.confirmRoute();
   }
 
   private roleForGoal(goal: string): AgentRole {

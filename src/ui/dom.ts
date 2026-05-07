@@ -1,6 +1,6 @@
-import { commandStore, type RouterOutcome } from "../game/clientStore";
+import { commandStore, type RouterOutcome, type RouterPlan } from "../game/clientStore";
 import { generatedCommandIconUrls, generatedPortraitUrls } from "../game/generatedAssets";
-import type { AgentJob, AgentRole, AgentStatus, AgentUnit, BoardReport, ChatMessage, CommandEvent, Mission, ReviewBundle, WorkspaceNode } from "../shared/types";
+import { agentRoles, type AgentJob, type AgentRole, type AgentStatus, type AgentUnit, type BoardReport, type ChatMessage, type CommandEvent, type Mission, type ReviewBundle, type WorkspaceImportPreview, type WorkspaceNode } from "../shared/types";
 
 type SpeechRecognitionResultLike = ArrayLike<{ transcript: string }> & {
   isFinal?: boolean;
@@ -35,6 +35,9 @@ const elements = {
   rosterList: $("#roster-list"),
   missionList: $("#mission-list"),
   chatLog: $("#chat-log"),
+  commsConfirmation: $("#comms-confirmation"),
+  importSummary: $("#import-summary"),
+  importResult: $("#import-result"),
   fileSummary: $("#file-summary"),
   fileList: $("#file-list"),
   gitSummary: $("#git-summary"),
@@ -48,6 +51,9 @@ const elements = {
   campaignInput: $("#campaign-input") as HTMLInputElement,
   chatForm: $("#chat-form") as HTMLFormElement,
   chatInput: $("#chat-input") as HTMLInputElement,
+  workspaceImportForm: $("#workspace-import-form") as HTMLFormElement,
+  workspaceImportInput: $("#workspace-import-input") as HTMLInputElement,
+  demoWorkspaceButton: $("#demo-workspace-button") as HTMLButtonElement,
   voiceButton: $("#voice-button") as HTMLButtonElement,
   deckVoiceButton: $("#deck-voice-button") as HTMLButtonElement,
   voiceConsole: $("#voice-console"),
@@ -217,7 +223,7 @@ function describeOutcome(outcome: RouterOutcome | null): { status: string; detai
 
 function syncPanelMode(): void {
   const agentCount = commandStore.state.snapshot?.agents.length ?? 0;
-  const compactTabs = new Set(["roster", "selected", "git"]);
+  const compactTabs = new Set(["roster", "selected", "git", "setup"]);
   const compactRoster = activeTabName === "roster" && agentCount <= 5;
   document.body.dataset.activePanel = activeTabName;
   document.body.dataset.panelMode = compactRoster || compactTabs.has(activeTabName) ? "compact" : "expanded";
@@ -394,6 +400,91 @@ function renderChat(): void {
   elements.chatLog.scrollTop = elements.chatLog.scrollHeight;
 }
 
+function renderRouteConfirmation(): void {
+  const plan = commandStore.state.pendingRoute;
+  if (!plan) {
+    elements.commsConfirmation.innerHTML = "";
+    elements.commsConfirmation.hidden = true;
+    return;
+  }
+  elements.commsConfirmation.hidden = false;
+  const routeLabel = plan.kind === "campaign" ? "Campaign" : `${roleName(plan.role)} Mission`;
+  const targetOptions = [
+    `<option value="" ${plan.targetNodeId ? "" : "selected"}>whole project</option>`,
+    ...allMapNodes().map((node) => {
+      const label = `${gameplayNodeName(node)} · ${node.relativePath || node.name}`;
+      return `<option value="${escapeHtml(node.id)}" ${plan.targetNodeId === node.id ? "selected" : ""}>${escapeHtml(label)}</option>`;
+    })
+  ].join("");
+  elements.commsConfirmation.innerHTML = `
+    <article class="route-card">
+      <div class="mini-heading">
+        <strong>Confirm ${escapeHtml(routeLabel)}</strong>
+        <span>${escapeHtml(plan.permissionMode)}</span>
+      </div>
+      <label class="route-field">
+        <span>Mission prompt</span>
+        <textarea data-route-goal rows="3">${escapeHtml(plan.goal)}</textarea>
+      </label>
+      <div class="route-grid">
+        <span><strong>Project</strong>${escapeHtml(plan.projectName)}</span>
+        <label><strong>Target</strong><select data-route-target>${targetOptions}</select></label>
+        <label><strong>Unit</strong><select data-route-role ${plan.kind === "campaign" ? "disabled" : ""}>
+          ${agentRoles.map((role) => `<option value="${role}" ${plan.role === role ? "selected" : ""}>${roleName(role)}</option>`).join("")}
+        </select></label>
+        <label class="route-check"><strong>Auto Test</strong><input data-route-auto type="checkbox" ${plan.autoVerify ? "checked" : ""} /></label>
+      </div>
+      ${renderEvidenceChecklist(plan.expectedEvidence, "Bundle Should Include")}
+      <div class="action-row">
+        <button data-route-confirm type="button">Queue Mission</button>
+        <button data-route-edit type="button">Apply Edits</button>
+        <button data-route-dismiss type="button">Dismiss</button>
+      </div>
+    </article>
+  `;
+}
+
+function systemNameForProject(projectName: string, projectPath: string, tags: string[]): string {
+  const profile = `${projectName} ${projectPath} ${tags.join(" ")}`.toLowerCase();
+  if (/game|arcade|phaser|rts|sprite|simulation|play/.test(profile)) {
+    return "Games";
+  }
+  if (/business|work|ops|commerce|crm|customer|billing|payment|service/.test(profile)) {
+    return "Business";
+  }
+  if (/personal|home|finance|health|journal|family/.test(profile)) {
+    return "Personal";
+  }
+  if (/creative|music|media|image|art|book|audio/.test(profile)) {
+    return "Creative";
+  }
+  if (/wiki|system|script|automation|command-core/.test(profile)) {
+    return "Command Core";
+  }
+  return "Lab";
+}
+
+function renderSetup(): void {
+  const projects = commandStore.state.projects;
+  const systems = projects.reduce<Record<string, number>>((accumulator, project) => {
+    const system = systemNameForProject(project.name, project.path, project.tags);
+    accumulator[system] = (accumulator[system] ?? 0) + 1;
+    return accumulator;
+  }, {});
+  elements.importSummary.innerHTML = `
+    <div class="setup-card">
+      <strong>Add Workspace Folder</strong>
+      <p>Preview one repo, a projects folder, or a whole workspace. Agent Command scans read-only first so you can inspect the proposed planets before adding them to the galaxy.</p>
+      <div class="system-chip-list">
+        ${Object.entries(systems)
+          .sort(([left], [right]) => left.localeCompare(right))
+          .map(([system, count]) => `<span>${escapeHtml(system)} <strong>${count}</strong></span>`)
+          .join("")}
+      </div>
+    </div>
+  `;
+}
+
 function renderFiles(): void {
   const map = commandStore.state.projectMap;
   const selected = commandStore.selectedNode();
@@ -507,6 +598,23 @@ function renderReviewExtras(review: ReviewBundle): string {
   `;
 }
 
+function renderReviewScorecard(review: ReviewBundle, mission: Mission | undefined, agent: AgentUnit | undefined): string {
+  const commandCount = review.commandsRun?.length ?? 0;
+  const riskCount = review.risks?.length ?? 0;
+  const evidenceCount = review.evidence?.length ?? 0;
+  const target = mission ? missionTarget(mission, agent) : null;
+  return `
+    <div class="review-scorecard">
+      <span><strong>Worker</strong>${agent ? escapeHtml(agent.name) : "unknown"}</span>
+      <span><strong>Target</strong>${target ? escapeHtml(gameplayNodeName(target)) : escapeHtml(mission?.targetLabel ?? "project")}</span>
+      <span><strong>Files</strong>${review.touchedFiles.length}</span>
+      <span><strong>Evidence</strong>${evidenceCount}</span>
+      <span><strong>Commands</strong>${commandCount}</span>
+      <span><strong>Risks</strong>${riskCount}</span>
+    </div>
+  `;
+}
+
 function renderReviews(): void {
   const reviews = projectReviews();
   elements.reviewList.innerHTML = reviews.length
@@ -524,10 +632,9 @@ function renderReviews(): void {
                 <em class="${pending ? "tone-warning" : "tone-success"}">${review.status}</em>
               </div>
               <p>${escapeHtml(review.summary)}</p>
+              ${renderReviewScorecard(review, mission, agent)}
               <div class="mission-meta">
-                <span>Worker: ${agent ? escapeHtml(agent.name) : "unknown"}</span>
                 <span>Mission: ${mission ? escapeHtml(mission.title) : "unknown"}</span>
-                <span>Files: ${review.touchedFiles.length}</span>
                 <span>Created: ${escapeHtml(formatTime(review.createdAt))}</span>
               </div>
               ${renderReviewExtras(review)}
@@ -582,6 +689,7 @@ function renderSelected(): void {
             : ""
         }
         <div class="action-row">
+          <button data-agent-snap="${escapeHtml(agent.id)}" type="button">Snap to Unit</button>
           ${agent.status === "needs_review" ? `<button data-report-action="open-reviews" type="button">Open Review</button>` : ""}
           ${mission ? `<button data-mission-follow-up="${escapeHtml(mission.id)}" data-role="tester" type="button">Ask Tester</button>` : ""}
           ${mission ? `<button data-mission-retry="${escapeHtml(mission.id)}" type="button">Retry</button>` : ""}
@@ -589,8 +697,10 @@ function renderSelected(): void {
         ${
           review
             ? `<div class="selected-review">
-                <strong>${escapeHtml(review.title)}</strong>
+                <strong>Review Bundle</strong>
+                <span>${escapeHtml(review.title)}</span>
                 <p>${escapeHtml(review.summary)}</p>
+                ${renderReviewScorecard(review, mission ?? undefined, agent)}
                 ${renderReviewExtras(review)}
                 <div class="file-chip-list">
                   ${
@@ -780,21 +890,168 @@ async function submitRouterCommand(content: string, source: "typed" | "voice"): 
     return;
   }
   setCommsStatus(
-    source === "voice" ? "Voice Routed" : "Command Routed",
-    "Choosing a lane and creating board work...",
+    source === "voice" ? "Voice Captured" : "Command Parsed",
+    "Comms drafted a mission card. Confirm before queueing.",
     "routing",
     shortText(command)
   );
   try {
-    const outcome = await commandStore.chat(command);
-    const next = describeOutcome(outcome);
-    setCommsStatus(next.status, next.detail, next.tone, next.last);
+    const plan = commandStore.proposeRoute(command);
+    if (!plan) {
+      setCommsStatus("Comms", "No project selected for routing.", "warning", shortText(command));
+      return;
+    }
+    setCommsStatus("Confirm Mission", plan.confirmation, "warning", shortText(plan.goal));
+    activateTab("chat");
   } catch (error) {
     const message = error instanceof Error ? error.message : "Command route failed.";
     commandStore.log(`$ router-error ${message}`);
     setCommsStatus("Router Blocked", message, "danger", shortText(command));
   }
 }
+
+async function confirmRouterPlan(): Promise<void> {
+  const plan = commandStore.state.pendingRoute;
+  if (!plan) {
+    return;
+  }
+  applyRouteCardEdits();
+  const updatedPlan = commandStore.state.pendingRoute ?? plan;
+  setCommsStatus("Queueing Mission", updatedPlan.confirmation, "routing", shortText(updatedPlan.goal));
+  try {
+    const outcome = await commandStore.confirmRoute();
+    const next = describeOutcome(outcome);
+    setCommsStatus(next.status, next.detail, next.tone, next.last);
+    activateTab(outcome?.kind === "campaign" ? "missions" : "roster");
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Command route failed.";
+    commandStore.log(`$ router-error ${message}`);
+    setCommsStatus("Router Blocked", message, "danger", shortText(updatedPlan.goal));
+  }
+}
+
+function routeControlValue<T extends HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(selector: string): T | null {
+  return elements.commsConfirmation.querySelector<T>(selector);
+}
+
+function applyRouteCardEdits(): void {
+  const plan = commandStore.state.pendingRoute;
+  if (!plan || elements.commsConfirmation.hidden) {
+    return;
+  }
+  const goal = routeControlValue<HTMLTextAreaElement>("[data-route-goal]")?.value.trim() || plan.goal;
+  const roleValue = routeControlValue<HTMLSelectElement>("[data-route-role]")?.value;
+  const targetValue = routeControlValue<HTMLSelectElement>("[data-route-target]")?.value ?? "";
+  const autoVerify = routeControlValue<HTMLInputElement>("[data-route-auto]")?.checked ?? plan.autoVerify;
+  const target = targetValue ? nodeById(targetValue) : null;
+  commandStore.updatePendingRoute({
+    goal,
+    role: agentRoles.includes(roleValue as AgentRole) ? (roleValue as AgentRole) : plan.role,
+    targetNodeId: targetValue || undefined,
+    targetLabel: target ? target.relativePath || target.name : "whole project",
+    autoVerify
+  });
+}
+
+function importPreviewMarkup(preview: WorkspaceImportPreview): string {
+  const projects = preview.availableProjects.slice(0, 8);
+  return `
+    <div class="import-ok">
+      <strong>${preview.availableProjects.length} sectors found</strong>
+      <small>${preview.newProjectCount} new · ${preview.alreadyImportedCount} already known · ${preview.totalProjectsAfterImport} total after import</small>
+      <span>${escapeHtml(preview.rootPath)}</span>
+      <div class="preview-project-list">
+        ${projects
+          .map(
+            (project) => `
+              <span>
+                <strong>${escapeHtml(project.name)}</strong>
+                <small>${escapeHtml(project.tags.slice(0, 3).join(", ") || "project")}</small>
+              </span>`
+          )
+          .join("")}
+      </div>
+      <div class="action-row">
+        <button data-import-confirm="${escapeHtml(preview.rootPath)}" type="button">Add These Sectors</button>
+      </div>
+    </div>
+  `;
+}
+
+async function previewWorkspaceFolder(pathText: string): Promise<void> {
+  const rootPath = pathText.trim();
+  if (!rootPath) {
+    return;
+  }
+  elements.importResult.textContent = "Previewing folder read-only...";
+  setCommsStatus("Previewing Folder", "Scanning project markers without changing the galaxy...", "routing", shortText(rootPath));
+  try {
+    const preview = await commandStore.previewWorkspaceFolder(rootPath);
+    if (!preview) {
+      return;
+    }
+    elements.importResult.innerHTML = importPreviewMarkup(preview);
+    elements.importResult.querySelector<HTMLButtonElement>("[data-import-confirm]")?.addEventListener("click", (event) => {
+      const button = event.currentTarget as HTMLButtonElement;
+      void importWorkspaceFolder(button.dataset.importConfirm ?? rootPath);
+    });
+    setCommsStatus("Preview Ready", `${preview.availableProjects.length} sectors found. Add them when ready.`, "success");
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Preview failed.";
+    elements.importResult.textContent = message;
+    setCommsStatus("Preview Blocked", message, "danger", shortText(rootPath));
+  }
+}
+
+async function importWorkspaceFolder(pathText: string): Promise<void> {
+  const rootPath = pathText.trim();
+  if (!rootPath) {
+    return;
+  }
+  elements.importResult.textContent = "Scanning folder read-only...";
+  setCommsStatus("Importing Folder", "Scanning project markers and building galaxy sectors...", "routing", shortText(rootPath));
+  try {
+    const result = await commandStore.importWorkspaceFolder(rootPath);
+    if (!result) {
+      return;
+    }
+    elements.importResult.innerHTML = `
+      <div class="import-ok">
+        <strong>${result.addedProjects.length} new sectors added</strong>
+        <small>${result.availableProjects.length} sectors available from this folder</small>
+        <span>${escapeHtml(result.rootPath)}</span>
+      </div>
+    `;
+    setCommsStatus("Galaxy Updated", `${result.availableProjects.length} sectors available from this folder. Review the starmap.`, "success");
+    activateTab("setup");
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Import failed.";
+    elements.importResult.textContent = message;
+    setCommsStatus("Import Blocked", message, "danger", shortText(rootPath));
+  }
+}
+
+async function loadDemoWorkspace(): Promise<void> {
+  elements.importResult.textContent = "Creating safe demo workspace...";
+  setCommsStatus("Loading Demo", "Creating synthetic projects in local runtime state...", "routing");
+  try {
+    const result = await commandStore.loadDemoWorkspace();
+    elements.importResult.innerHTML = `
+      <div class="import-ok">
+        <strong>${result.availableProjects.length} demo sectors ready</strong>
+        <small>${result.addedProjects.length} new sectors added</small>
+        <span>${escapeHtml(result.rootPath)}</span>
+      </div>
+    `;
+    setCommsStatus("Demo Ready", "Synthetic demo planets are available in the galaxy.", "success");
+    activateTab("setup");
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Demo load failed.";
+    elements.importResult.textContent = message;
+    setCommsStatus("Demo Blocked", message, "danger");
+  }
+}
+
 
 function agentFromEvent(event: CommandEvent): AgentUnit | null {
   return (event.payload.agent as AgentUnit | undefined) ?? null;
@@ -893,6 +1150,60 @@ async function resetDevState(): Promise<void> {
 }
 
 function wireDynamicActions(): void {
+  document.querySelectorAll<HTMLButtonElement>("[data-route-confirm]").forEach((button) => {
+    button.addEventListener("click", () => void confirmRouterPlan());
+  });
+
+  document.querySelectorAll<HTMLSelectElement>("[data-route-role], [data-route-target]").forEach((control) => {
+    control.addEventListener("change", () => {
+      applyRouteCardEdits();
+      const plan = commandStore.state.pendingRoute;
+      if (plan) {
+        setCommsStatus("Mission Updated", plan.confirmation, "warning", shortText(plan.goal));
+      }
+    });
+  });
+
+  document.querySelectorAll<HTMLInputElement>("[data-route-auto]").forEach((control) => {
+    control.addEventListener("change", () => {
+      applyRouteCardEdits();
+      const plan = commandStore.state.pendingRoute;
+      if (plan) {
+        setCommsStatus("Mission Updated", plan.confirmation, "warning", shortText(plan.goal));
+      }
+    });
+  });
+
+  document.querySelectorAll<HTMLTextAreaElement>("[data-route-goal]").forEach((control) => {
+    control.addEventListener("blur", () => {
+      applyRouteCardEdits();
+      const plan = commandStore.state.pendingRoute;
+      if (plan) {
+        setCommsStatus("Mission Updated", plan.confirmation, "warning", shortText(plan.goal));
+      }
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>("[data-route-dismiss]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const plan = commandStore.state.pendingRoute;
+      commandStore.discardRoute();
+      setCommsStatus("Mission Dismissed", "Comms router idle.", "idle", plan ? shortText(plan.goal) : undefined);
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>("[data-route-edit]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const plan = commandStore.state.pendingRoute;
+      if (!plan) {
+        return;
+      }
+      applyRouteCardEdits();
+      routeControlValue<HTMLTextAreaElement>("[data-route-goal]")?.focus();
+      setCommsStatus("Mission Updated", commandStore.state.pendingRoute?.confirmation ?? plan.confirmation, "warning", shortText(commandStore.state.pendingRoute?.goal ?? plan.goal));
+    });
+  });
+
   document.querySelectorAll<HTMLButtonElement>("[data-report-action]").forEach((button) => {
     button.addEventListener("click", () => {
       const action = button.dataset.reportAction;
@@ -916,6 +1227,12 @@ function wireDynamicActions(): void {
       if (mission?.agentId) {
         void commandStore.focusAgent(mission.agentId).then(() => activateTab("selected"));
       }
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>("[data-agent-snap]").forEach((button) => {
+    button.addEventListener("click", () => {
+      void commandStore.focusAgent(button.dataset.agentSnap ?? null).then(() => activateTab("selected"));
     });
   });
 
@@ -964,9 +1281,11 @@ function renderAll(): void {
   syncPanelMode();
   renderHeader();
   renderRoster();
+  renderRouteConfirmation();
   renderSelected();
   renderMissions();
   renderChat();
+  renderSetup();
   renderFiles();
   renderGit();
   renderTerminal();
@@ -1010,6 +1329,12 @@ function wireCommands(): void {
     elements.chatInput.value = "";
     void submitRouterCommand(content, "typed");
   });
+  elements.workspaceImportForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const rootPath = elements.workspaceImportInput.value.trim();
+    void previewWorkspaceFolder(rootPath);
+  });
+  elements.demoWorkspaceButton.addEventListener("click", () => void loadDemoWorkspace());
   elements.autonomousToggle.addEventListener("click", () => void commandStore.toggleAutonomous());
   elements.fullPowerToggle.addEventListener("click", () => void commandStore.toggleFullPower());
   elements.voiceButton.addEventListener("click", () => wireVoiceCommand());
@@ -1023,7 +1348,7 @@ function wireCommands(): void {
     window.dispatchEvent(new CustomEvent("agent-command:open-starmap"));
   });
   window.addEventListener("keydown", (event) => {
-    if (event.target instanceof HTMLInputElement) {
+    if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement) {
       return;
     }
     if (event.key === "]") {

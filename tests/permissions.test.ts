@@ -61,4 +61,16 @@ describe("codex permission policy", () => {
       })
     ).toThrow(/inside the workspace/);
   });
+
+  test("allows explicitly imported absolute project paths", () => {
+    const command = buildCodexCommand({
+      workspaceRoot,
+      projectPath: "/tmp/imported-demo",
+      mode: "read-only",
+      allowFullPower: false
+    });
+
+    expect(command.blocked).toBe(false);
+    expect(command.cwd).toBe("/tmp/imported-demo");
+  });
 });

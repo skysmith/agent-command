@@ -136,6 +136,67 @@ describe("agent command service", () => {
     expect(service.getSnapshot().chat.at(-1)?.content).toContain("Board report:");
   });
 
+  test("imports a local folder and exposes new star-map sectors", async () => {
+    const workspace = await makeWorkspace();
+    const importedRoot = path.join(workspace, "external-projects");
+    await mkdir(path.join(importedRoot, "sample-tool", "src"), { recursive: true });
+    await writeFile(path.join(importedRoot, "sample-tool", "package.json"), JSON.stringify({ scripts: { build: "tsc --noEmit" } }));
+    await writeFile(path.join(importedRoot, "sample-tool", "README.md"), "# Sample Tool\n\nImported tool project for star-map setup.\n");
+    const service = createService({
+      cwd: workspace,
+      eventPath: path.join(workspace, ".agent-command", "events.jsonl")
+    });
+    await service.init();
+
+    const result = await service.importWorkspaceFolder(importedRoot);
+
+    expect(result.addedProjects).toContainEqual(
+      expect.objectContaining({
+        name: "sample tool",
+        path: path.join(importedRoot, "sample-tool")
+      })
+    );
+    expect(service.getProjects().some((project) => project.name === "sample tool")).toBe(true);
+    expect(service.getSnapshot().chat.at(-1)?.content).toContain("Imported");
+  });
+
+  test("previews an import without mutating project state", async () => {
+    const workspace = await makeWorkspace();
+    const importedRoot = path.join(workspace, "external-preview");
+    await mkdir(path.join(importedRoot, "sample-tool", "src"), { recursive: true });
+    await writeFile(path.join(importedRoot, "sample-tool", "package.json"), JSON.stringify({ scripts: { build: "tsc --noEmit" } }));
+    await writeFile(path.join(importedRoot, "sample-tool", "README.md"), "# Sample Tool\n\nPreview-only project.\n");
+    const service = createService({
+      cwd: workspace,
+      eventPath: path.join(workspace, ".agent-command", "events.jsonl")
+    });
+    await service.init();
+    const beforeProjectCount = service.getProjects().length;
+
+    const preview = await service.previewWorkspaceFolder(importedRoot);
+
+    expect(preview.availableProjects).toContainEqual(expect.objectContaining({ name: "sample tool" }));
+    expect(preview.newProjectCount).toBe(1);
+    expect(preview.totalProjectsAfterImport).toBe(beforeProjectCount + 1);
+    expect(service.getProjects()).toHaveLength(beforeProjectCount);
+    expect(service.getSnapshot().chat).toHaveLength(0);
+  });
+
+  test("loads a synthetic demo workspace for first-run onboarding", async () => {
+    const workspace = await makeWorkspace();
+    const service = createService({
+      cwd: workspace,
+      eventPath: path.join(workspace, ".agent-command", "events.jsonl")
+    });
+    await service.init();
+
+    const result = await service.loadDemoWorkspace();
+
+    expect(result.availableProjects.map((project) => project.name)).toEqual(expect.arrayContaining(["sample game", "review lab", "ops console"]));
+    expect(result.rootPath).toContain("demo-workspace");
+    expect(service.getProjects().some((project) => project.name === "sample game")).toBe(true);
+  });
+
   test("dev reset clears durable event snapshots", async () => {
     const workspace = await makeWorkspace();
     const service = createService({

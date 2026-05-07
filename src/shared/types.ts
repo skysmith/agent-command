@@ -29,6 +29,21 @@ export type ProjectSector = {
   tone: string;
 };
 
+export type WorkspaceImportResult = {
+  rootPath: string;
+  addedProjects: ProjectSector[];
+  availableProjects: ProjectSector[];
+  totalProjects: number;
+};
+
+export type WorkspaceImportPreview = {
+  rootPath: string;
+  availableProjects: ProjectSector[];
+  newProjectCount: number;
+  alreadyImportedCount: number;
+  totalProjectsAfterImport: number;
+};
+
 export type WorkspaceNode = {
   id: string;
   projectId: string;
@@ -237,6 +252,10 @@ export type PermissionRequest = {
   projectId: string;
   mode: PermissionMode;
   autonomousEnabled: boolean;
+};
+
+export type ImportWorkspaceRequest = {
+  rootPath: string;
 };
 
 export const agentRoles: AgentRole[] = ["scout", "builder", "tester", "reviewer", "maintainer", "coordinator"];

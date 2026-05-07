@@ -12,7 +12,9 @@ import type {
   ProjectMap,
   ProjectSector,
   ReviewBundle,
-  Snapshot
+  Snapshot,
+  WorkspaceImportPreview,
+  WorkspaceImportResult
 } from "./types";
 
 async function json<T>(url: string, init?: RequestInit): Promise<T> {
@@ -32,6 +34,26 @@ async function json<T>(url: string, init?: RequestInit): Promise<T> {
 
 export async function fetchProjects(): Promise<{ projects: ProjectSector[]; snapshot: Snapshot }> {
   return json("/api/projects");
+}
+
+export async function importWorkspaceFolder(rootPath: string): Promise<{ result: WorkspaceImportResult; projects: ProjectSector[]; snapshot: Snapshot }> {
+  return json("/api/workspaces/import", {
+    method: "POST",
+    body: JSON.stringify({ rootPath })
+  });
+}
+
+export async function previewWorkspaceFolder(rootPath: string): Promise<{ preview: WorkspaceImportPreview }> {
+  return json("/api/workspaces/preview", {
+    method: "POST",
+    body: JSON.stringify({ rootPath })
+  });
+}
+
+export async function loadDemoWorkspace(): Promise<{ result: WorkspaceImportResult; projects: ProjectSector[]; snapshot: Snapshot }> {
+  return json("/api/demo/workspace", {
+    method: "POST"
+  });
 }
 
 export async function fetchSnapshot(): Promise<Snapshot> {

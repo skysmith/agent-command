@@ -16,6 +16,7 @@ This project is experimental. The goal is not to replace a terminal or code revi
 - Optional Codex CLI provider for local agent jobs.
 - Read-only lock by default, explicit write-capable mode, and separately gated full-power mode.
 - Mission contracts with selected target, permission lane, expected evidence, and automatic read-only Tester follow-up for routed work.
+- Editable Comms confirmations before work is queued, including role, target, prompt, and auto-test controls.
 - Review bundles with summary, touched files, evidence, risks, command output, and approval/follow-up actions.
 
 ## Quick Start
@@ -76,6 +77,18 @@ Agent Command looks for `system/PROJECT_INDEX.md` above the app directory. If it
 
 If no project index is found, Agent Command falls back to public sample sectors.
 
+You can also build a galaxy from the app:
+
+1. Open the `Setup` tab.
+2. Enter the local path for one repo, a projects folder, or a whole workspace.
+3. Choose `Preview Folder`.
+4. Review the proposed sectors, then choose `Add These Sectors`.
+5. Review the generated starmap, then enter a project board.
+
+Folder import is read-only discovery. It scans for project markers such as README files, git repos, package files, and common source folders, then stores the imported folder list under `.agent-command/`.
+
+For a safe first run, choose `Load Demo Workspace` in the `Setup` tab. It creates synthetic local projects under `.agent-command/demo-workspace/`, imports them, and keeps all demo state out of git.
+
 Runtime state is written to `.agent-command/events.jsonl`. That folder is ignored and should not be committed.
 
 ## Verification
@@ -90,6 +103,14 @@ Or run both:
 ```sh
 npm run check
 ```
+
+To run the fake-provider browser smoke test:
+
+```sh
+npm run test:browser
+```
+
+The browser test starts temporary service/client ports, creates a synthetic import folder, previews and imports it, edits a Comms mission confirmation, queues a fake agent, verifies a review bundle, and checks the compact layout. It prefers installed Chrome; if needed, run `npx playwright install chromium`.
 
 ## Asset Policy
 

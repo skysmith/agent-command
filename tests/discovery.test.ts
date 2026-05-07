@@ -1,6 +1,9 @@
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, test } from "vitest";
 
-import { parseProjectIndex } from "../server/discovery";
+import { discoverProjectsFromFolder, parseProjectIndex } from "../server/discovery";
 import { shouldIgnorePathSegment } from "../server/filters";
 
 describe("project discovery", () => {
@@ -42,5 +45,24 @@ describe("project discovery", () => {
     expect(shouldIgnorePathSegment(".env.local")).toBe(true);
     expect(shouldIgnorePathSegment("deploy-token.json")).toBe(true);
     expect(shouldIgnorePathSegment("src")).toBe(false);
+  });
+
+  test("imports a projects folder into public-safe sectors", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "agent-command-import-"));
+    await mkdir(path.join(root, "sample-game", "src"), { recursive: true });
+    await mkdir(path.join(root, "node_modules", "ignored"), { recursive: true });
+    await writeFile(path.join(root, "sample-game", "package.json"), JSON.stringify({ scripts: { test: "vitest run" } }));
+    await writeFile(path.join(root, "sample-game", "README.md"), "# Sample Game\n\nPlayable demo project for tests.\n");
+
+    const projects = await discoverProjectsFromFolder(root);
+
+    expect(projects).toContainEqual(
+      expect.objectContaining({
+        name: "sample game",
+        path: path.join(root, "sample-game"),
+        tags: expect.arrayContaining(["imported", "games"])
+      })
+    );
+    expect(projects.some((project) => project.path.includes("node_modules"))).toBe(false);
   });
 });

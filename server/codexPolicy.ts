@@ -11,6 +11,9 @@ export type CodexCommandPolicy = {
 };
 
 export function resolveProjectPath(workspaceRoot: string, projectPath: string): string {
+  if (path.isAbsolute(projectPath)) {
+    return path.resolve(projectPath);
+  }
   const resolved = path.resolve(workspaceRoot, projectPath);
   const normalizedRoot = path.resolve(workspaceRoot);
   if (!resolved.startsWith(normalizedRoot)) {

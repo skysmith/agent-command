@@ -33,6 +33,7 @@
           <button data-tab="selected" type="button">Selected</button>
           <button data-tab="missions" type="button">Mission</button>
           <button data-tab="chat" type="button">Chat</button>
+          <button data-tab="setup" type="button">Setup</button>
           <button data-tab="files" type="button">Files</button>
           <button data-tab="git" type="button">Git</button>
           <button data-tab="terminal" type="button">Terminal</button>
@@ -70,12 +71,26 @@
         </section>
         <section class="tab-panel" id="tab-chat">
           <button id="chat-board-report" class="wide-action" type="button">What am I looking at?</button>
+          <div id="comms-confirmation" class="comms-confirmation"></div>
           <div id="chat-log" class="chat-log"></div>
           <form id="chat-form" class="chat-form">
             <input id="chat-input" autocomplete="off" placeholder="Talk to the command assistant..." />
             <button id="voice-button" type="button" title="Voice command" aria-label="Voice command">◉</button>
             <button type="submit">Send</button>
           </form>
+        </section>
+        <section class="tab-panel" id="tab-setup">
+          <div class="mini-heading">
+            <strong>Build Galaxy</strong>
+            <span>read-only import</span>
+          </div>
+          <div id="import-summary" class="import-summary"></div>
+          <form id="workspace-import-form" class="workspace-import-form">
+            <input id="workspace-import-input" autocomplete="off" placeholder="/path/to/projects or /path/to/repo" />
+            <button type="submit">Preview Folder</button>
+          </form>
+          <button id="demo-workspace-button" class="wide-action" type="button">Load Demo Workspace</button>
+          <div id="import-result" class="import-result" aria-live="polite"></div>
         </section>
         <section class="tab-panel" id="tab-files">
           <div id="file-summary" class="file-summary"></div>

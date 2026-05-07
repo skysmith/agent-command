@@ -1,7 +1,8 @@
-import { access, readFile } from "node:fs/promises";
+import { access, readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 
 import type { ProjectSector } from "../src/shared/types";
+import { shouldIgnorePathSegment } from "./filters";
 import { slugify, stableNumber } from "./ids";
 
 type ParsedProject = Omit<ProjectSector, "x" | "y" | "tone">;
@@ -16,6 +17,18 @@ const workspaceRootProject: ParsedProject = {
   path: ".",
   tags: ["workspace", "command-core", "wiki", "system", "scripts", "automations"]
 };
+
+const projectMarkerFiles = [
+  "package.json",
+  "vite.config.ts",
+  "vite.config.js",
+  "tsconfig.json",
+  "pyproject.toml",
+  "Cargo.toml",
+  "go.mod",
+  "README.md",
+  "PROJECT.md"
+];
 
 async function exists(filePath: string): Promise<boolean> {
   try {
@@ -130,6 +143,146 @@ function withMapPlacement(project: ParsedProject, index: number, total: number):
     y: Math.min(0.88, Math.max(0.14, y)),
     tone: tonePalette[index % tonePalette.length]
   };
+}
+
+function hashSuffix(value: string): string {
+  return Math.floor(stableNumber(value) * 0xffffff)
+    .toString(36)
+    .padStart(4, "0")
+    .slice(0, 5);
+}
+
+async function markerScore(directory: string): Promise<number> {
+  const checks = await Promise.all(projectMarkerFiles.map((file) => exists(path.join(directory, file))));
+  const markerCount = checks.filter(Boolean).length;
+  const hasGit = await exists(path.join(directory, ".git"));
+  const hasSrc = await exists(path.join(directory, "src"));
+  return markerCount * 2 + (hasGit ? 3 : 0) + (hasSrc ? 1 : 0);
+}
+
+async function safeDirectoryNames(directory: string): Promise<string[]> {
+  try {
+    const entries = await readdir(directory, { withFileTypes: true });
+    return entries
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name)
+      .filter((name) => !shouldIgnorePathSegment(name) && !name.startsWith("."))
+      .sort((left, right) => left.localeCompare(right));
+  } catch {
+    return [];
+  }
+}
+
+function inferredTags(projectPath: string): string[] {
+  const profile = projectPath.toLowerCase();
+  const tags = new Set<string>(["imported"]);
+  if (/game|arcade|phaser|rts|sprite|simulation|play/.test(profile)) {
+    tags.add("games");
+  }
+  if (/docs?|readme|wiki|book|content/.test(profile)) {
+    tags.add("docs");
+  }
+  if (/api|server|service|backend/.test(profile)) {
+    tags.add("service");
+  }
+  if (/web|ui|client|frontend|vite|react/.test(profile)) {
+    tags.add("frontend");
+  }
+  if (/tool|script|automation|agent|ai/.test(profile)) {
+    tags.add("tools");
+  }
+  return Array.from(tags);
+}
+
+async function projectPurpose(directory: string, displayName: string): Promise<string> {
+  try {
+    const readme = await readFile(path.join(directory, "README.md"), "utf8");
+    const firstParagraph = readme
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line && !line.startsWith("#"))[0];
+    if (firstParagraph) {
+      return firstParagraph.slice(0, 180);
+    }
+  } catch {
+    // Fall through to a synthetic public-safe purpose.
+  }
+  return `Imported local project sector for ${displayName}.`;
+}
+
+async function parsedProjectFromDirectory(directory: string, importedRoot: string): Promise<ParsedProject> {
+  const absolutePath = path.resolve(directory);
+  const name = path.basename(absolutePath) || "Imported Workspace";
+  const relativeFromRoot = path.relative(importedRoot, absolutePath);
+  const displayPath = relativeFromRoot && !relativeFromRoot.startsWith("..") ? relativeFromRoot : absolutePath;
+  const score = await markerScore(absolutePath);
+  return {
+    id: `imported-${slugify(displayPath || name)}-${hashSuffix(absolutePath)}`,
+    name: name.replace(/[-_]+/g, " "),
+    status: score >= 4 ? "active" : "imported",
+    purpose: await projectPurpose(absolutePath, name),
+    path: absolutePath,
+    tags: inferredTags(`${displayPath} ${name}`)
+  };
+}
+
+export async function discoverProjectsFromFolder(rootPath: string): Promise<ProjectSector[]> {
+  const importedRoot = path.resolve(rootPath);
+  const rootInfo = await stat(importedRoot);
+  if (!rootInfo.isDirectory()) {
+    throw new Error("Imported workspace path must be a directory.");
+  }
+
+  const indexPath = path.join(importedRoot, "system", "PROJECT_INDEX.md");
+  if (await exists(indexPath)) {
+    const markdown = await readFile(indexPath, "utf8");
+    const parsed = parseProjectIndex(markdown).map((project) => ({
+      ...project,
+      id: `imported-${project.id}-${hashSuffix(path.join(importedRoot, project.path))}`,
+      path: path.resolve(importedRoot, project.path),
+      tags: Array.from(new Set([...project.tags, "imported"]))
+    }));
+    if (parsed.length > 0) {
+      return parsed.map((project, index) => withMapPlacement(project, index, parsed.length));
+    }
+  }
+
+  const candidates = new Map<string, number>();
+  const queue: Array<{ directory: string; depth: number }> = [{ directory: importedRoot, depth: 0 }];
+  while (queue.length && candidates.size < 60) {
+    const item = queue.shift();
+    if (!item) {
+      break;
+    }
+    const score = await markerScore(item.directory);
+    if (score > 0) {
+      candidates.set(item.directory, score);
+    }
+    if (item.depth >= 2) {
+      continue;
+    }
+    const children = await safeDirectoryNames(item.directory);
+    for (const child of children.slice(0, 40)) {
+      queue.push({ directory: path.join(item.directory, child), depth: item.depth + 1 });
+    }
+  }
+
+  if (candidates.size <= 1) {
+    const children = await safeDirectoryNames(importedRoot);
+    for (const child of children.slice(0, 24)) {
+      const childPath = path.join(importedRoot, child);
+      if (!candidates.has(childPath)) {
+        candidates.set(childPath, 0);
+      }
+    }
+  }
+
+  const directories = Array.from(candidates.entries())
+    .sort((left, right) => right[1] - left[1] || left[0].localeCompare(right[0]))
+    .slice(0, 48)
+    .map(([directory]) => directory);
+  const parsed = await Promise.all(directories.map((directory) => parsedProjectFromDirectory(directory, importedRoot)));
+  return parsed.map((project, index) => withMapPlacement(project, index, parsed.length));
 }
 
 export async function discoverProjects(workspaceRoot: string): Promise<ProjectSector[]> {
