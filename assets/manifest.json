@@ -1,0 +1,79 @@
+{
+  "project": "Agent Command",
+  "version": "0.1.0",
+  "policy": "Original or project-generated assets only. Text should be rendered by the app, not baked into images.",
+  "generatedRoot": "assets/generated",
+  "queues": [
+    {
+      "id": "agent-command-core-wave-2026-05-05",
+      "status": "generated",
+      "count": 46,
+      "sourceScript": "private local generator, not included",
+      "provenance": "assets/provenance/2026-05-05-agent-command-core-wave.md",
+      "command": "<your-generator-command>",
+      "generatorBackend": "zimage_local",
+      "reviewModels": "llava:latest"
+    }
+  ],
+  "visualBible": "docs/visual-bible.md",
+  "families": {
+    "agents": [
+      { "id": "unit-scout-drone", "name": "Scout Drone", "destination": "assets/generated/agents/unit-scout-drone.png", "status": "generated", "queueId": "agent-command-core-wave-2026-05-05" },
+      { "id": "unit-builder-drone", "name": "Builder Drone", "destination": "assets/generated/agents/unit-builder-drone.png", "status": "generated", "queueId": "agent-command-core-wave-2026-05-05" },
+      { "id": "unit-tester-drone", "name": "Tester Drone", "destination": "assets/generated/agents/unit-tester-drone.png", "status": "generated", "queueId": "agent-command-core-wave-2026-05-05" },
+      { "id": "unit-reviewer-drone", "name": "Reviewer Drone", "destination": "assets/generated/agents/unit-reviewer-drone.png", "status": "generated", "queueId": "agent-command-core-wave-2026-05-05" },
+      { "id": "unit-maintainer-drone", "name": "Maintainer Drone", "destination": "assets/generated/agents/unit-maintainer-drone.png", "status": "generated", "queueId": "agent-command-core-wave-2026-05-05" },
+      { "id": "unit-coordinator-drone", "name": "Coordinator Drone", "destination": "assets/generated/agents/unit-coordinator-drone.png", "status": "generated", "queueId": "agent-command-core-wave-2026-05-05" }
+    ],
+    "buildings": [
+      { "id": "building-command-center", "name": "Command Center", "destination": "assets/generated/buildings/building-command-center.png", "status": "generated", "queueId": "agent-command-core-wave-2026-05-05" },
+      { "id": "building-agent-barracks", "name": "Agent Barracks", "destination": "assets/generated/buildings/building-agent-barracks.png", "status": "generated", "queueId": "agent-command-core-wave-2026-05-05" },
+      { "id": "building-git-bay", "name": "Git Bay", "destination": "assets/generated/buildings/building-git-bay.png", "status": "generated", "queueId": "agent-command-core-wave-2026-05-05" },
+      { "id": "building-terminal-array", "name": "Terminal Array", "destination": "assets/generated/buildings/building-terminal-array.png", "status": "generated", "queueId": "agent-command-core-wave-2026-05-05" },
+      { "id": "building-review-lab", "name": "Review Lab", "destination": "assets/generated/buildings/building-review-lab.png", "status": "generated", "queueId": "agent-command-core-wave-2026-05-05" },
+      { "id": "building-scheduler-spire", "name": "Scheduler Spire", "destination": "assets/generated/buildings/building-scheduler-spire.png", "status": "generated", "queueId": "agent-command-core-wave-2026-05-05" },
+      { "id": "building-skill-forge", "name": "Skill and Plugin Forge", "destination": "assets/generated/buildings/building-skill-forge.png", "status": "generated", "queueId": "agent-command-core-wave-2026-05-05" },
+      { "id": "building-comms-tower", "name": "Comms Tower", "destination": "assets/generated/buildings/building-comms-tower.png", "status": "generated", "queueId": "agent-command-core-wave-2026-05-05" },
+      { "id": "building-worktree-expansion-pad", "name": "Worktree Expansion Pad", "destination": "assets/generated/buildings/building-worktree-expansion-pad.png", "status": "generated", "queueId": "agent-command-core-wave-2026-05-05" }
+    ],
+    "commandIcons": [
+      { "id": "icon-spawn-agent", "name": "Spawn Agent", "destination": "assets/generated/command-icons/icon-spawn-agent.png", "status": "generated", "queueId": "agent-command-core-wave-2026-05-05" },
+      { "id": "icon-scout-command", "name": "Scout Command", "destination": "assets/generated/command-icons/icon-scout-command.png", "status": "generated", "queueId": "agent-command-core-wave-2026-05-05" },
+      { "id": "icon-build-command", "name": "Build Command", "destination": "assets/generated/command-icons/icon-build-command.png", "status": "generated", "queueId": "agent-command-core-wave-2026-05-05" },
+      { "id": "icon-test-command", "name": "Test Command", "destination": "assets/generated/command-icons/icon-test-command.png", "status": "generated", "queueId": "agent-command-core-wave-2026-05-05" },
+      { "id": "icon-review-command", "name": "Review Command", "destination": "assets/generated/command-icons/icon-review-command.png", "status": "generated", "queueId": "agent-command-core-wave-2026-05-05" },
+      { "id": "icon-approve-review", "name": "Approve Review", "destination": "assets/generated/command-icons/icon-approve-review.png", "status": "generated", "queueId": "agent-command-core-wave-2026-05-05" },
+      { "id": "icon-autonomous-mode", "name": "Autonomous Mode", "destination": "assets/generated/command-icons/icon-autonomous-mode.png", "status": "generated", "queueId": "agent-command-core-wave-2026-05-05" },
+      { "id": "icon-full-power-locked", "name": "Full Power Locked", "destination": "assets/generated/command-icons/icon-full-power-locked.png", "status": "generated", "queueId": "agent-command-core-wave-2026-05-05" },
+      { "id": "icon-heatmap", "name": "File Heatmap", "destination": "assets/generated/command-icons/icon-heatmap.png", "status": "generated", "queueId": "agent-command-core-wave-2026-05-05" }
+    ],
+    "mapTerrain": [
+      { "id": "terrain-folder-region", "name": "Folder Region", "destination": "assets/generated/map-terrain/terrain-folder-region.png", "status": "generated", "queueId": "agent-command-core-wave-2026-05-05" },
+      { "id": "terrain-file-rune", "name": "File Rune", "destination": "assets/generated/map-terrain/terrain-file-rune.png", "status": "generated", "queueId": "agent-command-core-wave-2026-05-05" },
+      { "id": "terrain-hot-file-rune", "name": "Hot File Rune", "destination": "assets/generated/map-terrain/terrain-hot-file-rune.png", "status": "generated", "queueId": "agent-command-core-wave-2026-05-05" },
+      { "id": "terrain-collision-warning", "name": "Collision Warning", "destination": "assets/generated/map-terrain/terrain-collision-warning.png", "status": "generated", "queueId": "agent-command-core-wave-2026-05-05" },
+      { "id": "terrain-construction-scaffold", "name": "Construction Scaffold", "destination": "assets/generated/map-terrain/terrain-construction-scaffold.png", "status": "generated", "queueId": "agent-command-core-wave-2026-05-05" },
+      { "id": "terrain-online-upgrade-ring", "name": "Online Upgrade Ring", "destination": "assets/generated/map-terrain/terrain-online-upgrade-ring.png", "status": "generated", "queueId": "agent-command-core-wave-2026-05-05" },
+      { "id": "terrain-review-bundle-crate", "name": "Review Bundle Crate", "destination": "assets/generated/map-terrain/terrain-review-bundle-crate.png", "status": "generated", "queueId": "agent-command-core-wave-2026-05-05" }
+    ],
+    "portraits": [
+      { "id": "portrait-scout", "name": "Scout", "destination": "assets/generated/portraits/portrait-scout.png", "status": "generated", "queueId": "agent-command-core-wave-2026-05-05" },
+      { "id": "portrait-builder", "name": "Builder", "destination": "assets/generated/portraits/portrait-builder.png", "status": "generated", "queueId": "agent-command-core-wave-2026-05-05" },
+      { "id": "portrait-tester", "name": "Tester", "destination": "assets/generated/portraits/portrait-tester.png", "status": "generated", "queueId": "agent-command-core-wave-2026-05-05" },
+      { "id": "portrait-reviewer", "name": "Reviewer", "destination": "assets/generated/portraits/portrait-reviewer.png", "status": "generated", "queueId": "agent-command-core-wave-2026-05-05" },
+      { "id": "portrait-maintainer", "name": "Maintainer", "destination": "assets/generated/portraits/portrait-maintainer.png", "status": "generated", "queueId": "agent-command-core-wave-2026-05-05" },
+      { "id": "portrait-coordinator", "name": "Coordinator", "destination": "assets/generated/portraits/portrait-coordinator.png", "status": "generated", "queueId": "agent-command-core-wave-2026-05-05" },
+      { "id": "portrait-comms-assistant", "name": "Voice Command Assistant", "destination": "assets/generated/portraits/portrait-comms-assistant.png", "status": "generated", "queueId": "agent-command-core-wave-2026-05-05" }
+    ],
+    "projectPlanets": [
+      { "id": "planet-folder-games-star", "name": "Games Folder Star", "destination": "assets/generated/project-planets/planet-folder-games-star.png", "status": "generated", "queueId": "agent-command-core-wave-2026-05-05" },
+      { "id": "planet-folder-tools-star", "name": "Tools Folder Star", "destination": "assets/generated/project-planets/planet-folder-tools-star.png", "status": "generated", "queueId": "agent-command-core-wave-2026-05-05" },
+      { "id": "planet-project-large", "name": "Large Project Planet", "destination": "assets/generated/project-planets/planet-project-large.png", "status": "generated", "queueId": "agent-command-core-wave-2026-05-05" },
+      { "id": "planet-project-medium", "name": "Medium Project Planet", "destination": "assets/generated/project-planets/planet-project-medium.png", "status": "generated", "queueId": "agent-command-core-wave-2026-05-05" },
+      { "id": "planet-project-small", "name": "Small Project Planet", "destination": "assets/generated/project-planets/planet-project-small.png", "status": "generated", "queueId": "agent-command-core-wave-2026-05-05" },
+      { "id": "planet-docs-moon", "name": "Documentation Moon", "destination": "assets/generated/project-planets/planet-docs-moon.png", "status": "generated", "queueId": "agent-command-core-wave-2026-05-05" },
+      { "id": "planet-service-gas-giant", "name": "Service Gas Giant", "destination": "assets/generated/project-planets/planet-service-gas-giant.png", "status": "generated", "queueId": "agent-command-core-wave-2026-05-05" },
+      { "id": "planet-experimental-asteroids", "name": "Experimental Asteroid Cluster", "destination": "assets/generated/project-planets/planet-experimental-asteroids.png", "status": "generated", "queueId": "agent-command-core-wave-2026-05-05" }
+    ]
+  }
+}

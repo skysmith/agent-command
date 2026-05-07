@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <title>Agent Command</title>
+  </head>
+  <body>
+    <div id="app">
+      <div id="game-root"></div>
+      <header class="top-hud">
+        <button class="icon-button" id="starmap-button" type="button" title="Open starmap" aria-label="Open starmap">◎</button>
+        <div class="hud-title">
+          <span>Agent Command</span>
+          <strong id="sector-title">Booting command net</strong>
+        </div>
+        <div class="hud-stats">
+          <span id="agent-count">0 agents</span>
+          <span id="mission-count">0 missions</span>
+          <span id="review-count">0 reviews</span>
+        </div>
+        <div class="permission-strip">
+          <button id="autonomous-toggle" type="button">Autonomous Off</button>
+          <button id="full-power-toggle" type="button">Full Power Locked</button>
+        </div>
+      </header>
+      <aside id="board-report-overlay" class="board-report-overlay" aria-live="polite"></aside>
+
+      <aside class="side-panel" aria-label="Command side panel">
+        <div class="panel-tabs" role="tablist">
+          <button class="is-active" data-tab="roster" type="button">Roster</button>
+          <button data-tab="selected" type="button">Selected</button>
+          <button data-tab="missions" type="button">Mission</button>
+          <button data-tab="chat" type="button">Chat</button>
+          <button data-tab="files" type="button">Files</button>
+          <button data-tab="git" type="button">Git</button>
+          <button data-tab="terminal" type="button">Terminal</button>
+          <button data-tab="reviews" type="button">Review</button>
+        </div>
+        <section class="tab-panel is-active" id="tab-roster">
+          <div class="mini-heading">
+            <strong>Units</strong>
+            <span>[ / ] cycles attention</span>
+          </div>
+          <div id="roster-list" class="stack-list"></div>
+        </section>
+        <section class="tab-panel" id="tab-selected">
+          <div class="mini-heading">
+            <strong>Selected Unit</strong>
+            <span>Shift+1-6 binds groups</span>
+          </div>
+          <div class="panel-actions">
+            <button id="selected-board-report" class="wide-action" type="button">Start Here</button>
+            <button id="selected-readonly-scout" class="wide-action" type="button">Real Read-Only Scout</button>
+          </div>
+          <div id="selected-details" class="selected-details"></div>
+        </section>
+        <section class="tab-panel" id="tab-missions">
+          <div class="mini-heading">
+            <strong>Mission Queue</strong>
+            <span>Campaigns split into lanes</span>
+          </div>
+          <div id="mission-list" class="stack-list"></div>
+          <div class="scheduled-quests">
+            <button data-quest="Scan stale docs" type="button">Scan Docs</button>
+            <button data-quest="Run project health check" type="button">Health Check</button>
+            <button data-quest="Prepare review follow-up" type="button">Review Sweep</button>
+          </div>
+        </section>
+        <section class="tab-panel" id="tab-chat">
+          <button id="chat-board-report" class="wide-action" type="button">What am I looking at?</button>
+          <div id="chat-log" class="chat-log"></div>
+          <form id="chat-form" class="chat-form">
+            <input id="chat-input" autocomplete="off" placeholder="Talk to the command assistant..." />
+            <button id="voice-button" type="button" title="Voice command" aria-label="Voice command">◉</button>
+            <button type="submit">Send</button>
+          </form>
+        </section>
+        <section class="tab-panel" id="tab-files">
+          <div id="file-summary" class="file-summary"></div>
+          <div id="file-list" class="stack-list"></div>
+        </section>
+        <section class="tab-panel" id="tab-git">
+          <div id="git-summary" class="git-panel"></div>
+        </section>
+        <section class="tab-panel" id="tab-terminal">
+          <div class="terminal-actions">
+            <button id="terminal-readonly-scout" type="button">Run Read-Only Scout</button>
+            <button id="dev-reset-button" type="button">Reset Dev State</button>
+          </div>
+          <pre id="terminal-output" class="terminal-output">$ agent-command boot
+waiting for events...</pre>
+        </section>
+        <section class="tab-panel" id="tab-reviews">
+          <div id="review-list" class="stack-list"></div>
+        </section>
+      </aside>
+
+      <footer class="command-deck">
+        <div class="voice-console" id="voice-console" aria-label="Comms router" aria-live="polite">
+          <button id="deck-voice-button" class="voice-orb" type="button" title="Voice command" aria-label="Voice command">◉</button>
+          <div class="voice-copy">
+            <strong id="comms-status">Comms</strong>
+            <span id="comms-detail">Router idle</span>
+            <small id="comms-last" hidden></small>
+          </div>
+        </div>
+        <div class="command-group">
+          <button data-spawn-role="scout" type="button"><span class="unit-icon">◇</span><span><strong>Scout</strong><small>Recon</small></span></button>
+          <button data-spawn-role="builder" type="button"><span class="unit-icon">▣</span><span><strong>Builder</strong><small>Construct</small></span></button>
+          <button data-spawn-role="tester" type="button"><span class="unit-icon">△</span><span><strong>Tester</strong><small>Validate</small></span></button>
+          <button data-spawn-role="reviewer" type="button"><span class="unit-icon">◌</span><span><strong>Reviewer</strong><small>Approve</small></span></button>
+        </div>
+        <form id="campaign-form" class="campaign-form">
+          <input id="campaign-input" autocomplete="off" placeholder="Build or upgrade..." />
+          <button type="submit">Assign Task</button>
+        </form>
+        <div class="selected-readout" id="selected-readout">Select a project on the starmap.</div>
+      </footer>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
