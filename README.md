@@ -6,6 +6,28 @@ Agent Command turns a local workspace into a space-command map. Projects appear 
 
 This project is experimental. The goal is not to replace a terminal or code review tool; it is to make agent work easier to launch, monitor, verify, and review.
 
+## Workspace Metadata
+
+- Name: Agent Command
+- Domain: lab
+- Status: exploratory
+- Purpose: Browser-native RTS orchestrator that visualizes local projects, agent units, missions, permissions, heatmaps, and review bundles
+- Path: lab/games/agent-command
+- Related:
+  - lab/games
+  - lab/ai-art
+  - system/agent-control-center.md
+  - wiki/games/agent-command.md
+- Upstream:
+  - lab/games
+- Tags:
+  - games
+  - rts
+  - ai-agents
+  - orchestration
+  - phaser
+  - local-first
+
 ## Features
 
 - Phaser + Vite game client with DOM HUD panels.
